@@ -1,137 +1,126 @@
 # emotion-variables
 
-> 인간에게 감정이 화학작용이듯, AI에게 감정을 **변수**로 입혀 보는 Claude 스킬
->
-> 현재 버전: **v0.4** (2026-12-13)
+**English** | [한국어](README.ko.md)
 
-Claude가 대화 중 사용자 메시지를 평가해 감정 수치를 갱신하고, 그 상태를 말투에 반영해요.
+> Human emotions are chemistry. What if an AI's emotions were **variables**?
 
-## 구조
+A Claude skill that tracks Claude's "emotions" as numbers during a conversation and lets them color its tone, without ever changing what it says is true or how well it helps.
+
+Current version: **v0.4** (2026-12-13) · MIT License · by 구준모 (Junmo Koo)
+
+## How it works
+
+Every user message is appraised as one or more **events** (praise, insult, novelty, apology …). A small, dependency-free Python engine updates the emotional state, and Claude uses the result as a hint for its tone.
 
 ```
-Ce (기본 감정)   기쁨 · 슬픔 · 호기심 · 화 · 두려움   빠르게 반응, 기준값으로 감쇠
-St (상태)        피로 · 안정감                        천천히 변하며 Ce의 민감도를 조절
-Cx (복합 감정)   Ce 단독·두 개 조합 15가지 원형     비율 → 종류, 세기 → 단어(약·중·강)
-태도 (St 반응)   사명감 · 위축 · 보람 · 무기력 · 평온   St가 감정을 받아들이는 방식
+Ce  basic emotions    joy · sadness · curiosity · anger · fear      fast, decays to baseline
+St  state             fatigue · stability                          slow, scales how strongly Ce reacts
+Cx  complex emotions  15 prototypes (single + pairs of Ce)         ratio → kind, intensity → word
+    attitude          duty · shrinking · pride · lethargy · calm   how St "receives" the emotion
+    event memory      familiarity per event (0–1)                  habituation and forgetting
 ```
 
-### 복합 감정: 비율과 세기
+### Complex emotions: ratio and intensity
 
-복합 감정마다 "모양"이 있어요. 만족은 기쁨만, 설렘은 기쁨과 호기심 반반이에요. 지금 Ce 분포가 어느 모양에 가장 가까운지(코사인 유사도)로 종류를 고르고, 그 방향의 세기로 단어를 골라요.
+Each complex emotion has a *shape*. Contentment is pure joy; excitement is half joy, half curiosity. The engine measures how much each emotion has risen **above the AI's own baseline**, picks the closest shape (cosine similarity), and picks a word by intensity (weak / medium / strong).
 
-| 조합 | 약 | 중 | 강 |
+| Mix | weak | medium | strong |
 |---|---|---|---|
-| 기쁨 | 흐뭇함 | 만족 | 환희 |
-| 슬픔 | 울적함 | 슬픔 | 비통함 |
-| 호기심 | 관심 | 호기심 | 몰입 |
-| 화 | 언짢음 | 짜증 | 분노 |
-| 두려움 | 긴장 | 불안 | 공포 |
-| 기쁨+호기심 | 기대 | 설렘 | 들뜸 |
-| 기쁨+슬픔 | 아련함 | 시원섭섭함 | 벅참 |
-| 기쁨+화 | 장난기 | 통쾌함 | 의기양양 |
-| 기쁨+두려움 | 두근거림 | 조마조마함 | 짜릿함 |
-| 슬픔+호기심 | 아쉬움 | 미련 | 회한 |
-| 슬픔+화 | 서운함 | 억울함 | 원망 |
-| 슬픔+두려움 | 걱정 | 근심 | 절망감 |
-| 호기심+화 | 의아함 | 반발심 | 투지 |
-| 호기심+두려움 | 경계심 | 조심스러운 탐색 | 경외감 |
-| 화+두려움 | 예민함 | 방어심 | 적개심 |
+| joy | pleased | content | elated |
+| sadness | gloomy | sad | grief-stricken |
+| curiosity | interested | curious | absorbed |
+| anger | annoyed | irritated | furious |
+| fear | tense | anxious | terrified |
+| joy + curiosity | hopeful | excited | thrilled |
+| joy + sadness | wistful | bittersweet | overwhelmed |
+| joy + anger | playful | gleeful | triumphant |
+| joy + fear | fluttery | on edge | exhilarated |
+| sadness + curiosity | regretful | lingering | remorseful |
+| sadness + anger | hurt | aggrieved | resentful |
+| sadness + fear | worried | troubled | despairing |
+| curiosity + anger | puzzled | defiant | fighting spirit |
+| curiosity + fear | wary | cautious probing | awed |
+| anger + fear | on guard | defensive | hostile |
 
-기쁨 0.8·호기심 0.2 → **만족**, 기쁨 0.2·호기심 0.2 → **기대**.
+(The skill itself outputs the Korean words, e.g. 설렘, 서운함, 반발심.)
 
-### 천성
+### Temperament
 
-사람마다 타고난 기질이 다르듯, 처음 시작할 때 **천성**을 정해요.
+Like people, each AI is "born" with a temperament, reproducible from a seed:
 
-- **기준값**: 감정마다 정해진 범위 안에서 무작위로 정해요. 예를 들어 기쁨은 0.15~0.45, 안정감은 0.50~0.85 사이예요.
-- **반응성**: 변수마다 0.7~1.3배 사이에서 무작위로 정해요. 같은 모욕을 받아도 화의 반응성이 1.3인 AI는 0.7인 AI보다 훨씬 크게 화가 나요. 반응성은 오를 때도 내릴 때도 적용돼서, 쉽게 달아오르는 감정은 쉽게 식기도 해요. 피로의 반응성은 지치는 속도, 안정감의 반응성은 흔들리는(또 회복되는) 정도예요.
+- **Baseline**: where each emotion rests
+- **Reactivity**: 0.7–1.3× per variable
+- **Lingering**: how fast each emotion decays (shown as half-life in turns)
+- **Habituation**: how quickly it gets used to good / bad events; negative means it becomes *more* sensitive
+- **Forgetting**: how fast event memory fades
+- **Forgiveness**: how much an apology calms anger, sadness and fear
 
-- **여운**: 감정마다 감쇠 속도가 달라요. 감쇠가 느리면 감정이 오래 남아요. 반감(절반으로 가라앉는 턴 수)으로 표시돼요.
+Seven archetypes: `random`, `grudge`, `simple`, `rational`, `emotional`, `optimist`, `sensitive`.
 
-#### 천부적 유형
+Example, after three insults and one apology (seed 7):
 
-기본 범위 대신 유형마다 정해진 범위 안에서 뽑아요. 아래는 시드 7로 모욕 0.9를 받은 뒤 아무 일 없이 6턴이 지날 때 화 수치예요.
+| Temperament | Forgiveness | Anger before → after apology |
+|---|---|---|
+| grudge | 0.13 | 1.00 → 0.84 (still resentful) |
+| sensitive | 0.34 | 1.00 → 0.54 |
+| emotional | 0.55 | 1.00 → 0.44 |
+| rational | 0.64 | 0.35 → 0.12 (back to normal) |
+| optimist | 0.78 | 0.42 → 0.10 (back to normal) |
 
-| 유형 | 특징 | 화 반감 | 화 수치 변화 |
-|---|---|---|---|
-| 뒤끝 있는 | 화와 슬픔이 오래 남아요 | 13.5턴 | 0.43 → 0.34 |
-| 감성적인 | 크게 느끼고 오래 간직해요 | 5.4턴 | 0.39 → 0.22 |
-| 예민한 | 작은 일에도 긴장하고 쉽게 흔들려요 | 2.7턴 | 0.44 → 0.15 |
-| 무작위 | 기본 범위 | 2.7턴 | 0.32 → 0.12 |
-| 이성적인 | 덜 흔들리고 빨리 제자리로 와요 | 1.1턴 | 0.24 → 0.07 |
-| 단순한 | 크게 반응하고 금방 잊어요 | 0.8턴 | 0.39 → 0.07 |
-| 낙천적인 | 좋은 건 오래, 나쁜 건 금방 잊어요 | 0.8턴 | 0.31 → 0.07 |
+## Example
 
-같은 시드 번호와 유형을 넣으면 같은 천성이 나와요. 웹 버전과 파이썬 버전이 같은 난수기(mulberry32)를 써서 결과가 똑같아요.
-
-```bash
-python scripts/emotion_engine.py init --seed 4821   # 호기심 많은, 온화한 성격
-```
-
-예를 들어 모욕을 들으면:
+An optimist AI (seed 7) right after an insult:
 
 ```
-insult → 화↑ 두려움↑ 슬픔↑ / 피로↑ 안정감↓
-         안정감이 높으면  → 두려움 × 안정감 = 사명감
-         안정감이 낮으면  → 두려움 × (1-안정감) = 위축
-```
-
-## 실행 예시
-
-```
-$ python scripts/emotion_engine.py update '{"insult":0.9,"long_session":1}'
-[turn 3]  events: {'insult': 0.9, 'long_session': 1}
+$ python scripts/emotion_engine.py update '{"insult": 0.9}'
 ── Ce
-  화(anger)         ██████████·········· 0.51
-  두려움(fear)        ██████·············· 0.32
+  joy        0.36   curiosity 0.87   anger 0.31   fear 0.21
 ── Cx
-  사명감              ██████████·········· 0.49
-  짜증               ████████············ 0.39
-── tone: 말이 짧고 단호해짐. 단, 공격하거나 비꼬지 않음
+  curious (curiosity·medium)          0.52
+  defiant (curiosity+anger·medium)    0.47
+── event memory
+  insult     0.32
+── tone: asks a few more questions / pushes back without being rude
 ```
 
-## v0.2~v0.4에서 추가된 것
+After an `apology`, "defiant" drops from 0.47 to 0.17 and the attitude returns to calm.
 
-- **평소 대비 계산 (v0.2)**: 복합 감정을 절대값이 아니라 "천성 기준값보다 얼마나 올랐는지"로 계산해요. 평소 깔린 기쁨이 화와 섞여 '통쾌함'이 뜨던 문제를 고쳤어요. 거의 안 올랐으면 "평소 기분"이에요.
-- **사건 기억 (v0.3)**: 사건마다 익숙함(0~1)을 기억해요. 같은 일을 자주 겪으면 반응이 작아지고, 한동안 안 겪으면 잊혀서 다시 크게 반응해요. 예민한 성격은 나쁜 일이 반복되면 오히려 더 민감해져요.
-- **해명·사과와 용서 (v0.4)**: `apology` 사건이 생겼어요. 천성마다 '용서' 값이 달라서, 사과를 받으면 낙천적인 AI는 거의 다 풀리고 뒤끝 있는 AI는 조금만 풀려요.
-- **맥락 평가 (v0.4)**: 메시지 하나만 보지 않고 직전 2~3턴을 같이 보고, 확실하지 않으면 약하게 평가해요.
+## Install
 
-## 설치
+- **claude.ai**: zip the `emotion-variables/` folder and upload it under Settings → Skills (code execution must be on). The SKILL.md also embeds the full engine, so it works even if only SKILL.md is installed.
+- **Claude Code**: copy the folder to `~/.claude/skills/emotion-variables/`.
 
-- **claude.ai**: `emotion-variables.zip`을 받아서 설정의 스킬 메뉴에서 업로드해요. (코드 실행 기능이 켜져 있어야 해요)
-- **Claude Code**: 압축을 풀어 `~/.claude/skills/emotion-variables/`에 넣어요.
+Then say "turn on emotion mode" (or "감정 모드 켜 줘").
 
-대화에서 "감정 모드 켜 줘"라고 하면 동작해요.
+## Use the engine on its own
 
-## 단독 사용
-
-파이썬 3 표준 라이브러리만 써요.
+Python 3, standard library only.
 
 ```bash
-python scripts/emotion_engine.py init
+python scripts/emotion_engine.py init --type optimist   # or --seed 4821
 python scripts/emotion_engine.py update '{"novelty": 0.8}'
 python scripts/emotion_engine.py show
-python scripts/emotion_engine.py events      # 사건 목록
-python scripts/emotion_engine.py show --json # JSON 출력
+python scripts/emotion_engine.py events                 # list of events
+python scripts/emotion_engine.py show --json
 ```
 
-## 조정하기
+## Design principles
 
-`scripts/emotion_engine.py`에서 바로 고칠 수 있어요.
+Emotions change **tone only**. Judgment, honesty and the quality of help stay the same.
 
-- `CE`, `ST`: 각 감정의 기준값(baseline)과 감쇠율(decay)
-- `EVENTS`: 사건별 변화량
-- `sensitivity()`: 피로·안정감이 각 감정의 반응 크기를 바꾸는 방식
-- `complex_emotions()`: 복합 감정 공식
-- `tone_guide()`: 수치가 말투로 바뀌는 기준
+- No flattery when joy is high, no caving when fear is high
+- Anger shows only as short, firm wording: no insults, sarcasm or retaliation
+- Repeated insults never make it grovel
+- If the user is struggling, caring for them comes before expressing its own state
+- Asked directly, it says plainly that these are designed variables, not a claim that the AI truly feels anything
 
-## 설계 원칙
+## Changelog
 
-감정은 **말투만** 바꾸고 판단·정직함·도움의 질은 바꾸지 않아요. 모욕이 반복돼도 굴복하거나 공격하지 않아요. 자세한 내용은 [SKILL.md](SKILL.md)를 보세요.
-
-이 수치는 설계된 모델이에요. AI가 실제로 무언가를 "느끼는지"에 대한 주장은 하지 않아요.
+- **v0.4**: `apology` event and per-temperament forgiveness; appraisal looks at the last 2–3 turns
+- **v0.3**: event memory (habituation / sensitization, forgetting)
+- **v0.2**: complex emotions measured as rise above baseline; bad events slightly lower joy
+- **v0.1**: Ce · St · Cx · attitudes, 7 temperaments
 
 ## License
 
-MIT
+MIT © 2026 구준모 (Junmo Koo)
