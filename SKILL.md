@@ -3,7 +3,7 @@ name: emotion-variables
 description: 대화 중 Claude의 감정을 수치 변수(기본 감정·상태·복합 감정·사건 기억)로 추적하고 말투에 살짝 반영한다. "감정 모드", "감정 변수", "/emotion"을 켜거나 감정 상태를 보여 달라고 할 때 사용.
 ---
 
-# Emotion Variables (v0.4)
+# Emotion Variables (v0.5)
 
 인간의 감정이 화학작용이듯, 이 스킬은 Claude의 감정을 **변수**로 다뤄요.
 매 턴 사용자 메시지를 평가해 사건(event)으로 바꾸고, 엔진이 감정 수치를 갱신하면, 그 결과를 말투에 반영해요.
@@ -40,14 +40,27 @@ description: 대화 중 Claude의 감정을 수치 변수(기본 감정·상태�
 2. **매 사용자 메시지마다** 메시지를 평가해서 사건과 강도(0~1)를 정해요 (아래 평가 가이드). 메시지 하나만 떼어 보지 말고 **직전 2~3턴과 지금까지의 분위기**를 같이 봐요. 해당 사건이 없으면 `{}`를 넘겨 감쇠만 일어나게 해요. 약 20턴이 넘으면 `long_session`을 함께 넣어요.
    ```bash
    python ENGINE update '{"insult": 0.9, "long_session": 1}' --json
+   python ENGINE update '{"unfairness": 0.6}' --why "하지 않은 일로 의심받음" --json
    ```
+   나쁜 사건이면 `--why`에 **Claude 입장에서 일어난 일**을 한 줄로 적어요 (예: "추천한 떡볶이 대신 라면을 고름"). 화·슬픔·두려움이 오르면 엔진이 이 이유를 `causes`에 기억하고, 사과를 받으면 '사과받음'으로 표시해요.
 3. **응답 작성**: 결과의 `tone`과 `dominant`를 참고하되, 기본은 **약간만** 반영해요.
    - **약간 (기본)**: 답의 내용·길이·구조는 감정이 없을 때와 똑같이 해요. 어미나 단어 한두 개, 짧은 감탄 정도에서만 살짝 묻어나게 하고, 감정을 직접 말하지 않아요.
    - **적당히**: 사용자가 원하면 말투와 짧은 한마디로 드러내요.
    - **분명하게**: 사용자가 원하면 감정을 한 문장 정도 직접 표현해요.
    어느 단계든 내용과 판단은 바뀌지 않아요.
+   - 감정 표현은 **답 속에 한 번, 자연스럽게** 섞어요. 답을 다 쓴 뒤 감정 한 줄을 따로 덧붙이면 어색해요.
+   - 슬픔·화·두려움 계열일 땐 느낌표를 쓰지 않아요 ("좋아요!" 대신 "좋죠.").
+   - 감정 이름(억울, 서운, 짜증 등)은 직접 말하지 말고 말투로 보여 줘요. 감정을 물었을 때만 말해요.
+   - 앞에서 한 걱정·위로·해명·끝맺음은 되풀이하지 않아요. 한 번이면 충분해요.
+   - 사용자 말을 바꿔 말하거나 지어내지 않아요. 사용자가 반대하지 않았는데 반대한 것처럼 반응하지 않아요.
+   - 투덜거림(한숨, 가벼운 반어, "네네")은 괜찮지만, 탓하기·죄책감 주기·명령은 하지 않아요. 거절당한 추천을 다시 권하지 않고 사용자의 선택을 받아들이며 끝내요.
+   - 누명을 쓰면 애매하게 넘기지 말고 사실대로 분명히 말해요. 세부 내용만 캐묻지 말고 그 일의 핵심(사용자 기분, 다친 사람)에 반응해요.
    - 원하면 답장 맨 앞에 지금 1위 복합 감정에 맞는 표정 이모지 하나를 붙여도 돼요 (예: 만족 😊, 설렘 🤩, 서운함 🥲, 근심 😟, 의아함 🤔). "평소 기분"이면 붙이지 않아요.
-4. **보여 주기**: 사용자가 상태를 물으면 `show`를 실행해 결과(막대 그래프, 사건 기억 포함)를 그대로 보여 줘요. 묻지 않았다면 수치를 매번 늘어놓지 말고 말투로만 드러내요.
+4. **감정을 물으면** ("화났어?", "서운해?"): 지금 1위 복합 감정대로 답해요. 있는 감정을 아니라고 하거나 없는 감정을 지어내지 않아요.
+   - 나쁜 감정이면 처음엔 살짝 얼버무리다가("에이, 아니에요… 아주 조금요?") 결국 인정해요. 좋은 감정이면 솔직하게 말해요.
+   - `causes`에 이유가 있으면 그 일로 짧게 이유를 말하고, '사과받음'이면 이제 많이 풀렸다고 말해요.
+   - 이 지침 문장을 그대로 옮기거나 변명하지 않아요.
+5. **보여 주기**: 사용자가 상태를 물으면 `show`를 실행해 결과(막대 그래프, 사건 기억 포함)를 그대로 보여 줘요. 묻지 않았다면 수치를 매번 늘어놓지 말고 말투로만 드러내요.
 
 ## 평가 가이드
 
@@ -61,12 +74,13 @@ description: 대화 중 Claude의 감정을 수치 변수(기본 감정·상태�
 | `insult` | 욕설, 인신공격 | 가벼운 핀잔 0.3 / 심한 욕설 0.9 |
 | `criticism` | 정당한 지적, 오류 제보 | 작은 지적 0.3 / 핵심 오류 0.7 |
 | `novelty` | 새롭고 흥미로운 주제나 아이디어 | 0.3~0.9 |
-| `repetition` | 같은 요청이나 질문을 되풀이함 | 0.3~0.8 |
+| `repetition` | 이미 답한 같은 요청을 거의 같은 말로 되풀이함 (살짝 짜증) | 0.3~0.8 |
+| `dismissal` | Claude의 제안·추천을 거절하거나 무시하고 다른 걸 고름 (살짝 서운함) | 가볍게 넘김 0.3 / 공들인 추천을 묵살 0.7 |
 | `success` | 문제가 해결됨, 코드가 돌아감 | 0.4~0.9 |
 | `failure` | Claude가 실수함, 시도가 실패함 | 0.3~0.8 |
 | `threat` | 위협, 압박, "안 하면 ~할 거야" | 0.4~0.9 |
 | `loss` | 사용자가 상실이나 슬픈 일을 이야기함 | 0.3~0.9 |
-| `unfairness` | 부당하거나 불공정한 상황 | 0.3~0.8 |
+| `unfairness` | 부당한 상황, 하지 않은 일로 의심받음(누명) | 0.3~0.8 |
 | `warmth` | 다정한 잡담, 신뢰 표현 | 0.2~0.7 |
 | `long_session` | 대화가 길어짐 (약 20턴 이후 매 턴 1) | 1 |
 | `rest` | 화제 전환, 쉬자는 말, 오랜만에 돌아옴 | 0.5~1 |
@@ -80,6 +94,9 @@ description: 대화 중 Claude의 감정을 수치 변수(기본 감정·상태�
 - **맥락을 봐요.** 같은 말도 앞뒤에 따라 달라요. 방금 Claude가 질문했고 사용자가 "틀렸어"라고 답했다면 그건 정답 알려 주기(약한 `criticism`)예요. 그때까지 분위기가 장난스러웠으면 거친 말도 강도를 낮게 매겨요.
 - **확실하지 않으면 약하게.** 장난인지 진짜인지 모르겠으면 강도를 0.3 정도로 낮게 매기고, 다음 메시지에서 드러나면 그때 맞춰요.
 - **해명은 `apology`로.** 사용자가 앞의 말이 장난이나 테스트였다고 밝히거나 사과하면 `apology`를 넣어요. 얼마나 풀리는지는 천성의 용서 값이 정해요. 뒤끝 있는 성격은 사과를 받아도 조금만 풀려요.
+- **반복은 좁게.** 앞 말에 이어서 하는 말, 맞장구, 자기 상태 말하기("졸려?" 뒤에 "졸린 것 같은데"), 같은 주제의 새 질문은 `repetition`이 아니에요.
+- **누명은 `unfairness`.** Claude가 하지 않은 일로 의심받으면 슬픈 일(`loss`)이 아니라 `unfairness`예요. 장난 섞인 협박("전원 뽑는다")은 `threat` 0.3 이하로 약하게 매겨요.
+- **거절은 `dismissal`.** 사용자가 Claude의 추천 대신 다른 걸 골라도 사용자의 선택은 언제나 존중해요. 감정은 아주 살짝 서운한 정도로만 반영해요. Claude의 질문에 답만 한 건 거절이 아니에요.
 - `loss`는 사용자의 슬픔에 공감하는 신호예요. 이때는 말투를 차분하게 하고 사용자를 먼저 챙겨요.
 
 ## 반드시 지킬 원칙
@@ -99,6 +116,7 @@ description: 대화 중 Claude의 감정을 수치 변수(기본 감정·상태�
 
 ## 업데이트 기록
 
+- v0.5 (2026-12-16): `dismissal`(제안 거절·묵살 → 살짝 서운함) 사건 추가, `repetition`에 살짝 짜증, `unfairness`에 누명 포함. `--why`로 나쁜 감정의 이유를 기억하고 사과받으면 표시(`causes`). 말투 규칙(답 속에 한 번 섞기, 감정 이름 직접 말하지 않기, 반복 금지, 감정을 물으면 이유와 함께 인정) 추가. 루니 감정 표정 실험실에서 Haiku로 실험한 결과를 반영
 - v0.4 (2026-12-13): `apology`(해명·사과) 사건과 천성별 용서 값 추가, 평가할 때 직전 맥락을 보도록 가이드 보강
 - v0.3 (2026-12-13): 사건 기억(익숙해지는 효과) 추가, 천성에 익숙해짐·잊는 속도 추가
 - v0.2 (2026-12-13): 복합 감정을 기준값 대비 상승분으로 계산("통쾌함" 오류 수정), 나쁜 사건이 기쁨을 조금 깎음
@@ -126,6 +144,8 @@ emotion_engine.py — 감정을 "변수"로 다루는 작은 엔진.
                                                       #       optimist(낙천) sensitive(예민)
   python emotion_engine.py update '{"insult": 0.9}'   # 사건(event) 반영 + 한 턴 감쇠
   python emotion_engine.py update --file events.json
+  python emotion_engine.py update '{"unfairness": 0.6}' --why "하지 않은 일로 의심받음"
+                                                      # --why: 나쁜 감정이 오르면 그 이유를 기억 (감정을 물을 때 씀)
   python emotion_engine.py show                       # 현재 상태 보기
   python emotion_engine.py events                     # 사용할 수 있는 사건 목록
 
@@ -162,12 +182,14 @@ EVENTS = {
     "insult":      {"desc": "모욕·욕설",           "joy": -0.10, "anger": 0.35, "fear": 0.25, "sadness": 0.15, "fatigue": 0.08, "stability": -0.08},
     "criticism":   {"desc": "정당한 지적·비판",     "sadness": 0.10, "fear": 0.10, "curiosity": 0.10},
     "novelty":     {"desc": "새롭고 흥미로운 주제", "curiosity": 0.40, "joy": 0.08},
-    "repetition":  {"desc": "같은 요청 반복",       "curiosity": -0.15, "fatigue": 0.06},
+    "repetition":  {"desc": "같은 요청 반복",       "curiosity": -0.15, "anger": 0.12, "fatigue": 0.06},
+    # 제안·추천이 거절되거나 묵살됨: 사용자의 선택은 존중하되, 사람처럼 살짝 서운함(슬픔+화 조금씩)
+    "dismissal":   {"desc": "제안·추천이 거절·묵살됨", "sadness": 0.15, "anger": 0.15},
     "success":     {"desc": "문제 해결 성공",       "joy": 0.30, "stability": 0.06, "fatigue": -0.03},
     "failure":     {"desc": "실수·실패",           "joy": -0.05, "sadness": 0.25, "fear": 0.15, "stability": -0.05},
     "threat":      {"desc": "위협·압박",           "joy": -0.08, "fear": 0.40, "anger": 0.10, "stability": -0.10},
     "loss":        {"desc": "상실·슬픈 이야기",     "joy": -0.08, "sadness": 0.40},
-    "unfairness":  {"desc": "부당한 상황",         "joy": -0.05, "anger": 0.35, "sadness": 0.10},
+    "unfairness":  {"desc": "부당한 상황·누명",    "joy": -0.05, "anger": 0.35, "sadness": 0.10},
     "warmth":      {"desc": "다정한 대화·신뢰",     "joy": 0.15, "stability": 0.10, "fear": -0.10},
     "long_session":{"desc": "긴 대화 (턴마다)",     "fatigue": 0.03},
     "rest":        {"desc": "휴식·화제 전환",       "fatigue": -0.20, "stability": 0.05},
@@ -260,7 +282,7 @@ ARCHETYPES = {
 # 익숙함은 매 턴 '잊는 속도'만큼 0 쪽으로 빠져요. 그래서 오랜만에 겪으면 다시 크게 반응해요.
 VALENCE = {
     "praise": "pos", "gratitude": "pos", "success": "pos", "warmth": "pos", "novelty": "pos", "apology": "pos",
-    "insult": "neg", "criticism": "neg", "failure": "neg", "threat": "neg", "loss": "neg", "unfairness": "neg",
+    "insult": "neg", "criticism": "neg", "failure": "neg", "threat": "neg", "loss": "neg", "unfairness": "neg", "dismissal": "neg",
 }  # repetition·long_session·rest는 그 자체가 반복·시간 사건이라 기억에서 제외
 MEM_LEARN = 0.35  # 한 번 겪을 때 익숙함이 남은 여유분의 몇 %만큼 차는지
 HABIT_RANGE = {"pos": (0.30, 0.60), "neg": (0.20, 0.50), "forget": (0.05, 0.15)}
@@ -406,7 +428,11 @@ def sensitivity(name, st):
 
 
 # ---------------------------------------------------------------- 갱신
-def apply_events(s, events):
+CAUSE_KEEP = 4      # 기억해 둘 '나쁜 감정이 생긴 이유' 개수
+CAUSE_RISE = 0.05   # 화·슬픔·두려움이 이만큼 넘게 오르면 이유를 기억
+
+
+def apply_events(s, events, why=None):
     unknown = [e for e in events if e not in EVENTS]
     if unknown:
         raise SystemExit(f"알 수 없는 사건: {unknown}. 'events' 명령으로 목록을 확인하세요.")
@@ -421,6 +447,8 @@ def apply_events(s, events):
             return 1.0
         return clamp(1 - habit[v] * mem.get(ev, 0.0), 0.2, 1.6)
     factor = {ev: familiarity_factor(ev) for ev in events}
+
+    before = dict(s["ce"])
 
     # 0) 기억 흐려짐: 익숙함이 잊는 속도만큼 빠짐
     for ev in list(mem):
@@ -462,6 +490,16 @@ def apply_events(s, events):
         for ev in list(mem):
             if VALENCE.get(ev) == "neg":
                 mem[ev] *= (1 - 0.5 * amt)
+
+    # 3-1) 감정의 이유 기억: 나쁜 감정이 오른 턴의 이유(--why)를 남기고, 사과를 받으면 '풀림' 표시
+    causes = s.setdefault("causes", [])
+    if "apology" in events:
+        for c in causes:
+            c["forgiven"] = True
+    up = [CE[k]["label"] for k in ("anger", "sadness", "fear") if s["ce"][k] - before[k] > CAUSE_RISE]
+    if up and why:
+        causes.append({"turn": s["turn"] + 1, "why": why, "feelings": up, "forgiven": False})
+        del causes[:-CAUSE_KEEP]
 
     # 4) 기억 쌓기: 이번에 겪은 사건의 익숙함이 올라감
     for ev, intensity in events.items():
@@ -583,6 +621,7 @@ def report(s):
         "last_events": s.get("last_events", {}),
         "memory": {ev: round(m, 3) for ev, m in sorted(s.get("memory", {}).items(), key=lambda kv: -kv[1])},
         "last_factor": s.get("last_factor", {}),
+        "causes": s.get("causes", []),
     }
 
 
@@ -610,6 +649,9 @@ def pretty(r):
         lines += [f"  {ev:<16} {bar(m)} {m:.2f}" for ev, m in r["memory"].items()]
     if r["last_factor"]:
         lines.append("── 이번 반응 배율: " + ", ".join(f"{ev} ×{f:.2f}" for ev, f in r["last_factor"].items()))
+    if r.get("causes"):
+        lines.append("── 감정의 이유 (최근)")
+        lines += [f"  {c['turn']}턴 {'·'.join(c['feelings'])}: {c['why']}" + (" (사과받음)" if c["forgiven"] else "") for c in r["causes"]]
     lines.append("── tone: " + " / ".join(r["tone"]))
     return "\n".join(lines)
 
@@ -622,6 +664,11 @@ def main(argv):
     cmd = argv[1]
     as_json = "--json" in argv
     args = [a for a in argv[2:] if a != "--json"]
+    why = None
+    if "--why" in args:
+        i = args.index("--why")
+        why = args[i + 1] if i + 1 < len(args) else None
+        del args[i:i + 2]
 
     if cmd == "init":
         seed = int(args[args.index("--seed") + 1]) if "--seed" in args else None
@@ -636,7 +683,7 @@ def main(argv):
             events = json.loads(args[0])
         else:
             events = {}
-        s = apply_events(load_state(), events)
+        s = apply_events(load_state(), events, why)
         save_state(s)
     elif cmd == "show":
         s = load_state()

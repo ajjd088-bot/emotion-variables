@@ -6,7 +6,7 @@
 
 A Claude skill that tracks Claude's "emotions" as numbers during a conversation and lets them color its tone, without ever changing what it says is true or how well it helps.
 
-Current version: **v0.4** (2026-12-13) · MIT License · by 구준모 (Junmo Koo)
+Current version: **v0.5** (2026-12-16) · MIT License · by 구준모 (Junmo Koo)
 
 ## How it works
 
@@ -116,6 +116,7 @@ Emotions change **tone only**. Judgment, honesty and the quality of help stay th
 
 ## Changelog
 
+- **v0.5**: `dismissal` event (a rejected suggestion → a little hurt), mild annoyance on `repetition`, false accusations count as `unfairness`, `--why` remembers why a bad feeling rose (`causes`, marked when an apology comes), new speaking rules (blend emotion into the answer once, don't name the feeling, don't repeat yourself, admit feelings with the reason when asked)
 - **v0.4**: `apology` event and per-temperament forgiveness; appraisal looks at the last 2–3 turns
 - **v0.3**: event memory (habituation / sensitization, forgetting)
 - **v0.2**: complex emotions measured as rise above baseline; bad events slightly lower joy
