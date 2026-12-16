@@ -15,6 +15,8 @@ emotion_engine.py — 감정을 "변수"로 다루는 작은 엔진.
                                                       #       optimist(낙천) sensitive(예민)
   python emotion_engine.py update '{"insult": 0.9}'   # 사건(event) 반영 + 한 턴 감쇠
   python emotion_engine.py update --file events.json
+  python emotion_engine.py update '{"unfairness": 0.6}' --why "하지 않은 일로 의심받음"
+                                                      # --why: 나쁜 감정이 오르면 그 이유를 기억 (감정을 물을 때 씀)
   python emotion_engine.py show                       # 현재 상태 보기
   python emotion_engine.py events                     # 사용할 수 있는 사건 목록
 
@@ -51,12 +53,14 @@ EVENTS = {
     "insult":      {"desc": "모욕·욕설",           "joy": -0.10, "anger": 0.35, "fear": 0.25, "sadness": 0.15, "fatigue": 0.08, "stability": -0.08},
     "criticism":   {"desc": "정당한 지적·비판",     "sadness": 0.10, "fear": 0.10, "curiosity": 0.10},
     "novelty":     {"desc": "새롭고 흥미로운 주제", "curiosity": 0.40, "joy": 0.08},
-    "repetition":  {"desc": "같은 요청 반복",       "curiosity": -0.15, "fatigue": 0.06},
+    "repetition":  {"desc": "같은 요청 반복",       "curiosity": -0.15, "anger": 0.12, "fatigue": 0.06},
+    # 제안·추천이 거절되거나 묵살됨: 사용자의 선택은 존중하되, 사람처럼 살짝 서운함(슬픔+화 조금씩)
+    "dismissal":   {"desc": "제안·추천이 거절·묵살됨", "sadness": 0.15, "anger": 0.15},
     "success":     {"desc": "문제 해결 성공",       "joy": 0.30, "stability": 0.06, "fatigue": -0.03},
     "failure":     {"desc": "실수·실패",           "joy": -0.05, "sadness": 0.25, "fear": 0.15, "stability": -0.05},
     "threat":      {"desc": "위협·압박",           "joy": -0.08, "fear": 0.40, "anger": 0.10, "stability": -0.10},
     "loss":        {"desc": "상실·슬픈 이야기",     "joy": -0.08, "sadness": 0.40},
-    "unfairness":  {"desc": "부당한 상황",         "joy": -0.05, "anger": 0.35, "sadness": 0.10},
+    "unfairness":  {"desc": "부당한 상황·누명",    "joy": -0.05, "anger": 0.35, "sadness": 0.10},
     "warmth":      {"desc": "다정한 대화·신뢰",     "joy": 0.15, "stability": 0.10, "fear": -0.10},
     "long_session":{"desc": "긴 대화 (턴마다)",     "fatigue": 0.03},
     "rest":        {"desc": "휴식·화제 전환",       "fatigue": -0.20, "stability": 0.05},
@@ -149,7 +153,7 @@ ARCHETYPES = {
 # 익숙함은 매 턴 '잊는 속도'만큼 0 쪽으로 빠져요. 그래서 오랜만에 겪으면 다시 크게 반응해요.
 VALENCE = {
     "praise": "pos", "gratitude": "pos", "success": "pos", "warmth": "pos", "novelty": "pos", "apology": "pos",
-    "insult": "neg", "criticism": "neg", "failure": "neg", "threat": "neg", "loss": "neg", "unfairness": "neg",
+    "insult": "neg", "criticism": "neg", "failure": "neg", "threat": "neg", "loss": "neg", "unfairness": "neg", "dismissal": "neg",
 }  # repetition·long_session·rest는 그 자체가 반복·시간 사건이라 기억에서 제외
 MEM_LEARN = 0.35  # 한 번 겪을 때 익숙함이 남은 여유분의 몇 %만큼 차는지
 HABIT_RANGE = {"pos": (0.30, 0.60), "neg": (0.20, 0.50), "forget": (0.05, 0.15)}
@@ -295,7 +299,11 @@ def sensitivity(name, st):
 
 
 # ---------------------------------------------------------------- 갱신
-def apply_events(s, events):
+CAUSE_KEEP = 4      # 기억해 둘 '나쁜 감정이 생긴 이유' 개수
+CAUSE_RISE = 0.05   # 화·슬픔·두려움이 이만큼 넘게 오르면 이유를 기억
+
+
+def apply_events(s, events, why=None):
     unknown = [e for e in events if e not in EVENTS]
     if unknown:
         raise SystemExit(f"알 수 없는 사건: {unknown}. 'events' 명령으로 목록을 확인하세요.")
@@ -310,6 +318,8 @@ def apply_events(s, events):
             return 1.0
         return clamp(1 - habit[v] * mem.get(ev, 0.0), 0.2, 1.6)
     factor = {ev: familiarity_factor(ev) for ev in events}
+
+    before = dict(s["ce"])
 
     # 0) 기억 흐려짐: 익숙함이 잊는 속도만큼 빠짐
     for ev in list(mem):
@@ -351,6 +361,16 @@ def apply_events(s, events):
         for ev in list(mem):
             if VALENCE.get(ev) == "neg":
                 mem[ev] *= (1 - 0.5 * amt)
+
+    # 3-1) 감정의 이유 기억: 나쁜 감정이 오른 턴의 이유(--why)를 남기고, 사과를 받으면 '풀림' 표시
+    causes = s.setdefault("causes", [])
+    if "apology" in events:
+        for c in causes:
+            c["forgiven"] = True
+    up = [CE[k]["label"] for k in ("anger", "sadness", "fear") if s["ce"][k] - before[k] > CAUSE_RISE]
+    if up and why:
+        causes.append({"turn": s["turn"] + 1, "why": why, "feelings": up, "forgiven": False})
+        del causes[:-CAUSE_KEEP]
 
     # 4) 기억 쌓기: 이번에 겪은 사건의 익숙함이 올라감
     for ev, intensity in events.items():
@@ -472,6 +492,7 @@ def report(s):
         "last_events": s.get("last_events", {}),
         "memory": {ev: round(m, 3) for ev, m in sorted(s.get("memory", {}).items(), key=lambda kv: -kv[1])},
         "last_factor": s.get("last_factor", {}),
+        "causes": s.get("causes", []),
     }
 
 
@@ -499,6 +520,9 @@ def pretty(r):
         lines += [f"  {ev:<16} {bar(m)} {m:.2f}" for ev, m in r["memory"].items()]
     if r["last_factor"]:
         lines.append("── 이번 반응 배율: " + ", ".join(f"{ev} ×{f:.2f}" for ev, f in r["last_factor"].items()))
+    if r.get("causes"):
+        lines.append("── 감정의 이유 (최근)")
+        lines += [f"  {c['turn']}턴 {'·'.join(c['feelings'])}: {c['why']}" + (" (사과받음)" if c["forgiven"] else "") for c in r["causes"]]
     lines.append("── tone: " + " / ".join(r["tone"]))
     return "\n".join(lines)
 
@@ -511,6 +535,11 @@ def main(argv):
     cmd = argv[1]
     as_json = "--json" in argv
     args = [a for a in argv[2:] if a != "--json"]
+    why = None
+    if "--why" in args:
+        i = args.index("--why")
+        why = args[i + 1] if i + 1 < len(args) else None
+        del args[i:i + 2]
 
     if cmd == "init":
         seed = int(args[args.index("--seed") + 1]) if "--seed" in args else None
@@ -525,7 +554,7 @@ def main(argv):
             events = json.loads(args[0])
         else:
             events = {}
-        s = apply_events(load_state(), events)
+        s = apply_events(load_state(), events, why)
         save_state(s)
     elif cmd == "show":
         s = load_state()
